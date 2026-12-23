@@ -1,0 +1,24 @@
+# 环境与敏感配置
+.env
+.env.*
+!.env.example
+
+# 虚拟环境与依赖缓存
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 备份文件与运行时产物
+*.bak*
+*.log
+*.pid
+*.csv
+*.xlsx
+.DS_Store
+
+# 运行产物与数据（可能含真实邮箱/域名，切勿提交）
+results/
+uploads/
+data/

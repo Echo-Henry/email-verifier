@@ -1,0 +1,1858 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeadPulse AI // 企业邮箱智能核验中枢</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #060913;
+      --card-bg: rgba(13, 19, 38, 0.78);
+      --neon-cyan: #00f0ff;
+      --neon-purple: #8b5cf6;
+      --neon-green: #10b981;
+      --neon-amber: #f59e0b;
+      --neon-rose: #f43f5e;
+    }
+    body {
+      background-color: var(--bg-dark);
+      color: #e2e8f0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(0, 240, 255, 0.08), transparent 35%),
+        radial-gradient(circle at 85% 20%, rgba(139, 92, 246, 0.10), transparent 40%),
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+      min-height: 100vh;
+    }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+    .cyber-card {
+      background: var(--card-bg);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 240, 255, 0.16);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), inset 0 0 20px rgba(0, 240, 255, 0.02);
+      transition: all 0.25s ease;
+    }
+    .cyber-card:hover {
+      border-color: rgba(0, 240, 255, 0.35);
+      box-shadow: 0 8px 36px rgba(0, 240, 255, 0.08);
+    }
+    .cyber-btn {
+      background: linear-gradient(135deg, #00d2ff 0%, #3a7bd5 100%);
+      box-shadow: 0 0 18px rgba(0, 210, 255, 0.35);
+      transition: all 0.2s ease;
+    }
+    .cyber-btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 26px rgba(0, 210, 255, 0.55);
+    }
+    .cyber-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .scanline {
+      position: relative;
+      overflow: hidden;
+    }
+    .scanline::after {
+      content: "";
+      position: absolute;
+      top: 0; left: -100%;
+      width: 50%; height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.14), transparent);
+      animation: sweep 3.2s infinite linear;
+    }
+    @keyframes sweep {
+      0% { left: -60%; }
+      100% { left: 130%; }
+    }
+    .pulse-dot {
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+      animation: pulse-green 2s infinite;
+    }
+    @keyframes pulse-green {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #060913; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #00f0ff; }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500 selection:text-slate-950">
+
+  <!-- 口令认证遮罩弹窗 -->
+  <div id="authModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/90 backdrop-blur-md">
+    <div class="cyber-card w-full max-w-md rounded-2xl p-8 mx-4 border-cyan-500/40">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-400/40 flex items-center justify-center text-cyan-400 font-bold mono text-lg">LP</div>
+        <div>
+          <h2 class="text-lg font-bold text-white tracking-wide">LEADPULSE // 安全接入</h2>
+          <p class="text-xs text-slate-400">请输入团队协作访问口令以连接验证节点</p>
+        </div>
+      </div>
+      <input id="tokenInput" type="password" placeholder="输入访问口令..."
+        class="w-full px-4 py-3 rounded-xl bg-slate-900/90 border border-slate-700 text-cyan-300 mono focus:outline-none focus:border-cyan-400 mb-3"
+        onkeydown="if(event.key==='Enter') submitAuth()" />
+      <p id="authError" class="text-xs text-rose-400 mb-3 hidden"></p>
+      <button onclick="submitAuth()" class="w-full py-3 rounded-xl cyber-btn text-slate-950 font-bold tracking-wider">
+        建立加密连接
+      </button>
+    </div>
+  </div>
+
+  <!-- CSV 格式与列名规范弹窗 -->
+  <div id="specModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm">
+    <div class="cyber-card w-full max-w-2xl rounded-2xl p-7 mx-4 border-cyan-500/40 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-800">
+        <div class="flex items-center gap-2">
+          <span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-xs mono font-semibold">SCHEMA SPEC</span>
+          <h3 class="text-base font-bold text-white">上传 CSV 文件必须包含的列及用途说明</h3>
+        </div>
+        <button onclick="closeSpecModal()" class="text-slate-400 hover:text-white text-xl leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-4 text-xs text-slate-300">
+        <!-- 1. 唯一必填列 -->
+        <div class="bg-slate-900/85 border border-cyan-500/30 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <span class="font-bold text-cyan-300 text-sm">一、唯一必须包含的列（直接以邮箱为主键）</span>
+            <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[11px] mono">REQUIRED</span>
+          </div>
+          <p class="text-slate-300 leading-relaxed mb-2.5">
+            上传的 CSV 只需包含存放待测邮箱的列即可，系统自动识别以下表头（任选其一，大小写兼容）：
+          </p>
+          <div class="flex flex-wrap gap-2 mb-3 mono">
+            <span class="px-2.5 py-1 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/35 font-bold">email（优先推荐）</span>
+            <span class="px-2.5 py-1 rounded bg-slate-800 text-slate-300 border border-slate-700">Email</span>
+            <span class="px-2.5 py-1 rounded bg-slate-800 text-slate-300 border border-slate-700">domain</span>
+            <span class="px-2.5 py-1 rounded bg-slate-800 text-slate-300 border border-slate-700">Domain</span>
+          </div>
+          <ul class="space-y-1.5 text-slate-400 list-disc list-inside leading-relaxed">
+            <li><span class="text-slate-200 font-medium">具体用途：</span>存放待核验的目标企业邮箱，是数据库 365 天缓存查重与 SMTP 握手探测的唯一主键。</li>
+            <li><span class="text-slate-200 font-medium">单邮箱 / 多候选邮箱：</span>每行可填 1 个邮箱；若同一客户有多个候选邮箱，可用英文分号 <code class="text-cyan-300">;</code> 隔开（如 <code class="text-cyan-300">john@acme.com;sales@acme.com</code>），系统按顺序探测并在命中首个可用邮箱后立即短路输出。</li>
+            <li><span class="text-slate-200 font-medium">附加列兼容：</span>若原表带有其他列（如公司名），系统会原封不动保留并随结果一起导出；若只有邮箱一列，也可直接上传。</li>
+          </ul>
+        </div>
+
+        <!-- 2. 导出结果自动新增的 5 列说明 -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+          <div class="font-bold text-emerald-300 text-sm mb-2">二、清洗完成后，导出的 CSV 会自动追加以下 5 列结果：</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+            <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span class="mono text-emerald-400 font-bold">verified_email</span>
+              <p class="text-slate-400 mt-0.5">最终筛选出的可用邮箱地址（若整行均无效则为空）。</p>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span class="mono text-emerald-400 font-bold">verify_status</span>
+              <p class="text-slate-400 mt-0.5">核验结论：<code class="text-emerald-300">safe</code>(安全可发)、<code class="text-amber-300">catch_all_risky</code>(全接收域)、<code class="text-purple-300">outlook_protected</code>(微软防探测)、<code class="text-rose-300">invalid</code>(无效退信)。</p>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span class="mono text-emerald-400 font-bold">is_catch_all</span>
+              <p class="text-slate-400 mt-0.5">目标企业域名是否开启了 Catch-All 泛解析（True / False）。</p>
+            </div>
+            <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800">
+              <span class="mono text-emerald-400 font-bold">mx_records & data_source</span>
+              <p class="text-slate-400 mt-0.5">企业邮件服务器 MX 记录，以及结果来源（<code class="text-cyan-300">cache_hit</code> 缓存秒出 / <code class="text-cyan-300">live_probe</code> 实时探测）。</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. 标准示例预览 -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-slate-300 font-semibold">三、标准上传 CSV 格式示例：</span>
+            <button onclick="downloadSampleCsv()" class="text-cyan-400 hover:text-cyan-300 underline font-medium">
+              ⬇ 下载标准模板 (sample_leads.csv)
+            </button>
+          </div>
+          <pre class="bg-slate-950 border border-slate-800 rounded-xl p-3 mono text-[11px] text-emerald-300 overflow-x-auto leading-relaxed">email
+john.doe@acme-ind.com;sales@acme-ind.com
+info@globaltech.de
+contact@pacific-log.hk</pre>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 mt-5 pt-3 border-t border-slate-800">
+        <button onclick="downloadSampleCsv()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-medium transition">
+          ⬇ 下载模板文件
+        </button>
+        <button onclick="closeSpecModal()" class="px-5 py-2 rounded-xl cyber-btn text-slate-950 font-bold text-xs">
+          我知道了
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 高级管理弹窗（上传覆盖缓存库） -->
+  <div id="adminModal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm">
+    <div class="cyber-card w-full max-w-lg rounded-2xl p-7 mx-4">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-base font-bold text-cyan-300 flex items-center gap-2">
+          <span>⚡</span> 同步已验证 CSV 至 PostgreSQL 缓存库
+        </h3>
+        <button onclick="closeAdminModal()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed mb-4">
+        上传包含 <code class="text-cyan-400">verified_email</code> 与 <code class="text-cyan-400">verify_status</code> 列的历史验证文件，系统将自动覆盖更新缓存并刷新 365 天有效期时间戳。
+      </p>
+      <div class="space-y-3">
+        <input id="importCsvFile" type="file" accept=".csv"
+          class="block w-full text-xs text-slate-300 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-cyan-500/20 file:text-cyan-300 hover:file:bg-cyan-500/30 bg-slate-900/80 rounded-xl border border-slate-700/80 p-2" />
+        <input id="importAdminPwd" type="password" placeholder="输入管理员密码以授权写库..."
+          class="w-full px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400" />
+        <div id="importMsg" class="text-xs hidden"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeAdminModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs hover:bg-slate-700">取消</button>
+          <button id="importBtn" onclick="submitImportCache()" class="px-5 py-2 rounded-xl cyber-btn text-slate-950 font-bold text-xs">执行覆写同步</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 顶部导航栏 -->
+  <header class="border-b border-cyan-500/15 bg-slate-950/60 backdrop-blur-md sticky top-0 z-30">
+    <div class="max-w-[1520px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <!-- 双模式视图切换器 -->
+      <div class="flex items-center bg-slate-900/95 p-1 rounded-xl border border-cyan-500/25 shadow-inner">
+        <button id="tabBtnVerify" onclick="switchWorkspace('verify')"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow">
+          <span>🛡️</span><span>模式一：邮箱核验</span>
+        </button>
+        <button id="tabBtnGenerate" onclick="switchWorkspace('generate')"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent">
+          <span>✨</span><span>模式二：邮箱生成</span>
+        </button>
+                <button id="btnOpenAdminSafeModal" type="button" onclick="window.openAdminSafeModal && window.openAdminSafeModal()" style="margin-left:8px; padding:7px 14px; border-radius:8px; border:1px solid rgba(16,185,129,0.55); background:rgba(16,185,129,0.16); color:#34d399; font-size:13px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; flex-shrink:0; transition:all .2s;" onmouseover="this.style.background='rgba(16,185,129,0.28)'" onmouseout="this.style.background='rgba(16,185,129,0.16)'"><span>🔐</span><span>样本库管理</span></button>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cyan-400 to-purple-600 p-[1px]">
+          <div class="w-full h-full bg-slate-950 rounded-lg flex items-center justify-center font-bold mono text-cyan-400 text-sm">
+            LP
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-white tracking-wider text-base">LEADPULSE <span class="text-cyan-400">AI</span></span>
+            <span class="text-[10px] mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/30">HK-NODE-01</span>
+          </div>
+          <p class="text-[11px] text-slate-400 hidden sm:block">智能缓存短路 · 串行队列护盘 · 企业邮箱核验中枢</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="quotaBadge" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/90 border border-cyan-500/30 text-xs">
+          <span class="text-slate-400">今日剩余探测额度:</span>
+          <span id="quotaText" class="mono font-bold text-cyan-300">-- / 2000</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/90 border border-slate-800 text-xs">
+          <span id="engineDot" class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+          <span class="text-slate-400">SMTP 引擎:</span>
+          <span id="engineText" class="mono font-semibold text-emerald-400">ONLINE</span>
+        </div>
+        <button onclick="openAdminModal()"
+          class="px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/30 text-cyan-300 text-xs font-medium transition">
+          ⚙ 同步缓存库
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="viewVerify" class="max-w-[1520px] mx-auto px-4 sm:px-6 py-7 space-y-7">
+
+    <!-- 核心指标矩阵 -->
+    <section class="grid grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="cyber-card rounded-2xl p-4 scanline">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>PostgreSQL 有效缓存</span>
+          <span class="text-cyan-400 mono">365D TTL</span>
+        </div>
+        <div id="statTotal" class="text-2xl sm:text-3xl font-bold text-white mono mt-2">--</div>
+        <div class="text-[11px] text-slate-500 mt-1">命中即秒级出表 · 零探测消耗</div>
+      </div>
+
+      <div class="cyber-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>高可信送达 (SAFE)</span>
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        </div>
+        <div id="statSafe" class="text-2xl sm:text-3xl font-bold text-emerald-400 mono mt-2">--</div>
+        <div class="text-[11px] text-slate-500 mt-1">精确握手通过 · 优先短路采纳</div>
+      </div>
+
+      <div class="cyber-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>全接收域 (CATCH-ALL)</span>
+          <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+        </div>
+        <div id="statCatchAll" class="text-2xl sm:text-3xl font-bold text-amber-400 mono mt-2">--</div>
+        <div class="text-[11px] text-slate-500 mt-1">域名开启泛解析 · 适度投递</div>
+      </div>
+
+      <div class="cyber-card rounded-2xl p-4">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>M365 防护域 (OUTLOOK)</span>
+          <span class="w-2 h-2 rounded-full bg-purple-400"></span>
+        </div>
+        <div id="statOutlook" class="text-2xl sm:text-3xl font-bold text-purple-400 mono mt-2">--</div>
+        <div class="text-[11px] text-slate-500 mt-1">微软反探测保护 · 自动试探备选</div>
+      </div>
+
+      <div class="cyber-card rounded-2xl p-4 col-span-2 lg:col-span-1">
+        <div class="text-xs text-slate-400 flex items-center justify-between">
+          <span>无效退信拦截 (INVALID)</span>
+          <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+        </div>
+        <div id="statInvalid" class="text-2xl sm:text-3xl font-bold text-rose-400 mono mt-2">--</div>
+        <div class="text-[11px] text-slate-500 mt-1">自动跳过无效候选 · 降本增效</div>
+      </div>
+    </section>
+
+    
+    <!-- 单邮箱极速直测入库区 -->
+    <section class="cyber-card rounded-2xl p-6 border-cyan-500/25">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div class="flex-1">
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-xs mono font-semibold">INSTANT PROBE</span>
+            <h2 class="text-base font-bold text-white">单邮箱极速直测 & 实时入库</h2>
+          </div>
+          <p class="text-xs text-slate-400">
+            直接输入企业邮箱（支持分号分隔多候选，如 <code class="text-cyan-300">john@acme.com;sales@acme.com</code>），即时发起 SMTP 握手探测并直接写入/覆盖更新数据库缓存。
+          </p>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5 md:w-[520px]">
+          <input id="quickEmailInput" type="text" placeholder="输入待检测邮箱，例如 name@company.com ..."
+            class="flex-1 px-4 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-cyan-300 mono focus:outline-none focus:border-cyan-400"
+            onkeydown="if(event.key==='Enter') submitQuickProbe()" />
+          <button id="quickProbeBtn" onclick="submitQuickProbe()"
+            class="px-5 py-2.5 rounded-xl cyber-btn text-slate-950 font-bold text-xs tracking-wider whitespace-nowrap">
+            ⚡ 立即检测并入库
+          </button>
+        </div>
+      </div>
+
+      <!-- 实时检测结果展示条 -->
+      <div id="quickProbeResult" class="hidden mt-4 pt-4 border-t border-slate-800/80"></div>
+    </section>
+
+    <!-- 上传任务投递区 -->
+    <section class="cyber-card rounded-2xl p-6">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div class="flex-1">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-xs mono font-semibold">STEP 01</span>
+              <h2 class="text-base font-bold text-white">投递 CRM 线索清洗批次 (CSV)</h2>
+            </div>
+            <!-- CSV 必须包含的列规范查看按钮 -->
+            <button type="button" onclick="openSpecModal()"
+              class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/35 text-cyan-300 text-xs font-medium transition">
+              <span>📋</span>
+              <span>查看 CSV 必须包含的列 & 模板</span>
+            </button>
+          </div>
+          <p class="text-xs text-slate-400 leading-relaxed mb-4">
+            支持包含 <code class="text-cyan-300">domain</code> 或 <code class="text-cyan-300">email</code> 列的 CSV 表格（同行多候选邮箱可用分号 <code class="text-cyan-300">;</code> 分隔）。<br/>
+            系统将先比对 365 天缓存库：<span class="text-emerald-400 font-medium">100% 命中直接秒出结果</span>；含未命中邮箱自动进入全局串行队列按 <span class="text-cyan-300 mono">1.5~3.0s</span> 节拍安全探测。
+          </p>
+
+          <!-- 拖拽区域 -->
+          <div id="dropZone" onclick="document.getElementById('csvInput').click()"
+            class="border-2 border-dashed border-cyan-500/30 hover:border-cyan-400 bg-slate-900/50 hover:bg-slate-900/80 rounded-2xl p-6 text-center cursor-pointer transition group">
+            <input id="csvInput" type="file" accept=".csv" class="hidden" onchange="handleFileSelect(this.files[0])" />
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-xl mb-3 group-hover:scale-110 transition">
+              ⬆
+            </div>
+            <div id="selectedFileName" class="text-sm font-semibold text-slate-200">
+              点击选择或将 CSV 文件拖拽至此处
+            </div>
+            <div class="text-xs text-slate-500 mt-1">自动兼容 UTF-8 / GBK 编码 · 导出结果自动附带验证状态与 MX 记录</div>
+          </div>
+        </div>
+
+        <!-- 右侧控制面板 -->
+        <div class="lg:w-80 bg-slate-900/70 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <!-- 今日实时探测额度监控卡 -->
+          <div class="bg-slate-950/85 border border-cyan-500/25 rounded-xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-400 font-medium">今日剩余探测额度</span>
+              <span id="panelQuotaRemain" class="mono font-bold text-cyan-300 text-sm">-- / 2,000</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="panelQuotaBar" class="h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-purple-500 transition-all duration-500" style="width: 100%"></div>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500 mono">
+              <span id="panelQuotaUsed">今日已用: -- 次</span>
+              <span>北京时间 00:00 重置</span>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="text-xs font-semibold text-slate-300 uppercase tracking-wider">执行策略配置</div>
+            <label class="flex items-start gap-2.5 cursor-pointer select-none">
+              <input id="forceRecheckBox" type="checkbox" onchange="toggleForcePwd()"
+                class="mt-0.5 rounded border-slate-600 bg-slate-800 text-cyan-400 focus:ring-cyan-500" />
+              <div>
+                <div class="text-xs font-medium text-slate-200">忽略缓存强制重测</div>
+                <div class="text-[11px] text-slate-500">跳过数据库已有结果，全部重新发起 SMTP 探测（需管理密码）</div>
+              </div>
+            </label>
+            <input id="forceAdminPwd" type="password" placeholder="输入管理员密码..."
+              class="hidden w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-cyan-300 focus:outline-none focus:border-cyan-400" />
+          </div>
+
+          <div class="space-y-2">
+            <button id="uploadBtn" onclick="submitUpload()" disabled
+              class="w-full py-3 rounded-xl cyber-btn text-slate-950 font-bold text-sm tracking-wide">
+              启动智能核验任务
+            </button>
+            <div id="uploadFeedback" class="text-xs text-center hidden"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 全员共享实时任务队列 -->
+    <section class="cyber-card rounded-2xl p-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
+        <div class="flex items-center gap-2.5">
+          <span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 text-xs mono font-semibold">LIVE QUEUE</span>
+          <h2 class="text-base font-bold text-white">全员共享实时任务队列与历史看板</h2>
+        </div>
+        <div class="text-xs text-slate-400 flex items-center gap-2">
+          <span class="inline-block w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>
+          <span>每 2 秒自动同步全局进度</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 text-[11px] uppercase tracking-wider text-slate-400 mono">
+              <th class="py-3 px-3">状态</th>
+              <th class="py-3 px-3">批次文件名 / 任务ID</th>
+              <th class="py-3 px-3">任务开始时间</th>
+              <th class="py-3 px-3">实时进度 & 缓存命中</th>
+              <th class="py-3 px-3">结果分布</th>
+              <th class="py-3 px-3">排队预计等待</th>
+              <th class="py-3 px-3 text-right">操作</th>
+            </tr>
+          </thead>
+          <tbody id="taskTableBody" class="divide-y divide-slate-800/70 text-xs">
+            <tr>
+              <td colspan="7" class="py-10 text-center text-slate-500">正在同步全局队列数据...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== 模式二独立视图：待验证邮箱生成工作台 ==================== -->
+  <main id="viewGenerate" class="hidden max-w-[1520px] mx-auto px-4 sm:px-6 py-7 space-y-7">
+    <!-- 顶部说明横幅 -->
+    <section class="cyber-card rounded-2xl p-6 border-purple-500/30 bg-gradient-to-r from-slate-900/90 via-purple-950/20 to-slate-900/90">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1.5">
+            <span class="px-2.5 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-400/30 text-xs mono font-semibold">MODE 02 // SMART CANDIDATE GENERATOR</span>
+            <span class="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[11px] mono">ZERO QUOTA COST · 自动域名补全 + 规则匹配</span>
+          </div>
+          <h1 class="text-lg font-bold text-white">高管待验证邮箱智能生成工作台</h1>
+          <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+            支持<span class="text-cyan-300 font-medium">高管全名 + 公司名 / 域名 / 公司名+域名</span>任意组合（单条输入与右侧批量拖表完全同源）。若未提供域名，引擎自动按<span class="text-purple-300">「本地规则库匹配 → 联网实时搜索官网域名」</span>二级链路自动补全域名，随后生成标准待验证邮箱表（未搜到则明确提示<code class="text-rose-300">未检测到该域名</code>）。
+          </p>
+        </div>
+        <button onclick="switchWorkspace('verify')" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 shrink-0">
+          ← 返回模式一核验台
+        </button>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- 左侧：单条输入快速生成 -->
+      <section class="cyber-card rounded-2xl p-6 border-cyan-500/25 flex flex-col justify-between space-y-5">
+        <div class="space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 text-xs mono font-semibold">SINGLE</span>
+              <h2 class="text-base font-bold text-white">单条联系人候选邮箱生成</h2>
+            </div>
+            <span class="text-[11px] text-slate-400 mono">全名必填 · 公司名或域名任填其一</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">高管全名 (Full Name) <span class="text-rose-400">*</span></label>
+              <input id="genFullName" type="text" placeholder="例如：Jane Doe 或 Chan Tai Man (David)"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">公司名称 (Company · 无域名时必填)</label>
+              <input id="genCompany" type="text" placeholder="例如：Example Corp 或 Acme Ltd"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white focus:outline-none focus:border-cyan-400"
+                onkeydown="if(event.key==='Enter') runSingleGenerate()" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">企业域名 (Domain · 选填，缺省自动检索)</label>
+              <input id="genDomain" type="text" placeholder="例如：acme.example（留空则自动搜公司域名）"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-cyan-300 mono focus:outline-none focus:border-cyan-400"
+                onkeydown="if(event.key==='Enter') runSingleGenerate()" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">最大生成候选数</label>
+              <select id="genMaxCands" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-slate-200 focus:outline-none focus:border-cyan-400">
+                <option value="1">Top 1（仅取最高置信度模板）</option>
+                <option value="3">Top 3（精简高命中候选）</option>
+                <option value="6" selected>Top 6（标准亚太高管推荐）</option>
+                <option value="10">Top 10（全量穷举变体）</option>
+              </select>
+            </div>
+          </div>
+
+          <button id="singleGenBtn" onclick="runSingleGenerate()"
+            class="w-full py-2.5 rounded-xl cyber-btn text-slate-950 font-bold text-sm tracking-wide">
+            ⚡ 立即生成候选邮箱矩阵
+          </button>
+        </div>
+
+        <!-- 单条生成结果/错误提示展示框 -->
+        <div id="singleGenResult" class="hidden bg-slate-950/85 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <div id="singleRuleBadge" class="text-xs flex flex-wrap gap-1.5"></div>
+            <button id="singleCopyBtn" onclick="copyJoinedEmails()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs mono">
+              📋 复制分号分隔串
+            </button>
+          </div>
+          <div id="singleCandidateList" class="flex flex-wrap gap-2"></div>
+        </div>
+      </section>
+
+      <!-- 右侧：批量表格拖拽生成 -->
+      <section class="cyber-card rounded-2xl p-6 border-purple-500/25 flex flex-col justify-between space-y-4">
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-purple-500/15 text-purple-300 text-xs mono font-semibold">BATCH CSV / XLSX</span>
+              <h2 class="text-base font-bold text-white">批量表格生成待验证邮箱表</h2>
+            </div>
+            <button onclick="downloadGenTemplate()" class="text-xs text-cyan-400 hover:text-cyan-300 underline">
+              ⬇ 下载标准模板
+            </button>
+          </div>
+          <p class="text-xs text-slate-400">
+            表格包含 <code class="text-cyan-300">full_name</code>（全名）+ <code class="text-purple-300">company</code>（公司名）或 <code class="text-cyan-300">domain</code>（域名）任一即可；缺域名行自动库匹配与联网检索，未搜到则标为<code class="text-rose-300">未检测到该域名</code>。
+          </p>
+
+          <div id="genDropZone"
+            onclick="document.getElementById('genFileInput').click()"
+            ondragover="event.preventDefault(); this.classList.add('border-purple-400', 'bg-purple-950/20')"
+            ondragleave="this.classList.remove('border-purple-400', 'bg-purple-950/20')"
+            ondrop="handleGenFileDrop(event)"
+            class="border-2 border-dashed border-slate-700 hover:border-purple-400/70 rounded-2xl p-7 text-center cursor-pointer transition bg-slate-900/40">
+            <input id="genFileInput" type="file" accept=".csv,.xlsx" class="hidden" onchange="handleGenFileSelect(this.files[0])" />
+            <div class="w-11 h-11 rounded-xl bg-purple-500/15 border border-purple-400/30 text-purple-300 flex items-center justify-center mx-auto mb-2.5 text-lg">
+              ✨
+            </div>
+            <p id="genFileName" class="text-sm font-semibold text-white">点击选择或将待生成表格 (.csv / .xlsx) 拖拽至此处</p>
+            <p class="text-[11px] text-slate-500 mt-1">支持仅含「全名+公司名」表格 · 自动补全域名并生成候选列</p>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5">
+                  <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label for="batchNullPatternLimit" class="text-xs font-semibold text-slate-300">通用模板匹配格式数（可输入数字或选 all）</label>
+            <span class="text-[11px] mono text-cyan-400">默认 10 · 选 all 匹配全部通用格式</span>
+          </div>
+          <div class="relative flex items-center">
+            <input id="batchNullPatternLimit" type="text" value="10" placeholder="输入数字或 all，如 10、15、all"
+              onfocus="showBatchNullLimitDropdown()"
+              oninput="handleBatchNullLimitInput(this.value)"
+              onblur="setTimeout(hideBatchNullLimitDropdown, 150)"
+              class="w-full pr-9 pl-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-700 focus:border-cyan-400 focus:outline-none text-xs mono text-white" />
+            <button type="button" onclick="toggleBatchNullLimitDropdown()"
+              class="absolute right-2.5 text-slate-400 hover:text-cyan-300 text-xs px-1" title="展开选项">▾</button>
+            <div id="batchNullLimitDropdown"
+              class="hidden absolute left-0 right-0 top-full mt-1 z-30 rounded-xl bg-slate-900 border border-slate-700 shadow-xl py-1 text-xs mono">
+              <button type="button" onmousedown="selectBatchNullLimit('all')"
+                class="w-full text-left px-3.5 py-1.5 hover:bg-cyan-500/15 text-emerald-300 flex items-center justify-between">
+                <span>all</span><span class="text-[11px] text-slate-400">匹配所有通用格式</span>
+              </button>
+              <button type="button" onmousedown="selectBatchNullLimit('5')"
+                class="w-full text-left px-3.5 py-1.5 hover:bg-cyan-500/15 text-slate-200 flex items-center justify-between">
+                <span>5</span><span class="text-[11px] text-slate-400">通用模板前 5 个</span>
+              </button>
+              <button type="button" onmousedown="selectBatchNullLimit('10')"
+                class="w-full text-left px-3.5 py-1.5 hover:bg-cyan-500/15 text-slate-200 flex items-center justify-between">
+                <span>10</span><span class="text-[11px] text-slate-400">通用模板前 10 个（默认）</span>
+              </button>
+              <button type="button" onmousedown="selectBatchNullLimit('15')"
+                class="w-full text-left px-3.5 py-1.5 hover:bg-cyan-500/15 text-slate-200 flex items-center justify-between">
+                <span>15</span><span class="text-[11px] text-slate-400">通用模板前 15 个</span>
+              </button>
+              <button type="button" onmousedown="selectBatchNullLimit('20')"
+                class="w-full text-left px-3.5 py-1.5 hover:bg-cyan-500/15 text-slate-200 flex items-center justify-between">
+                <span>20</span><span class="text-[11px] text-slate-400">通用模板前 20 个</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <button id="batchGenBtn" disabled onclick="runBatchGenerate()"
+            class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-cyan-500 text-slate-950 font-bold text-sm disabled:opacity-40 disabled:cursor-not-allowed transition shadow-lg">
+            🚀 批量生成待验证邮箱表
+          </button>
+        </div>
+        <div id="batchGenStatus" class="text-xs hidden"></div>
+      </section>
+    </div>
+
+    <!-- 批量生成预览与导出/推送操作台 -->
+    <section id="batchGenPreviewSection" class="hidden cyber-card rounded-2xl p-6 border-emerald-500/30 space-y-4">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-800">
+        <div>
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <span>📊</span> 待验证邮箱表已生成完毕
+            <span id="batchGenSummaryBadge" class="text-xs mono px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"></span>
+          </h3>
+          <p class="text-xs text-slate-400 mt-1">你可以直接下载标准待验证 CSV 文件保存，或一键将生成的表格推送至模式一队列启动 SMTP 探测。</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="downloadGeneratedCsv()"
+            class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-300 text-xs font-bold transition">
+            ⬇ 下载待验证 CSV 表
+          </button>
+          <button id="pushToVerifyBtn" onclick="pushGeneratedToVerify()"
+            class="px-4 py-2 rounded-xl cyber-btn text-slate-950 text-xs font-bold">
+            🛡️ 一键推送至模式一核验队列 →
+          </button>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400 mono">
+              <th class="py-2.5 px-3">全名</th>
+              <th class="py-2.5 px-3">公司</th>
+              <th class="py-2.5 px-3">解析域名</th>
+              <th class="py-2.5 px-3">规则来源</th>
+              <th class="py-2.5 px-3">生成的待验证候选邮箱 (email)</th>
+            </tr>
+          </thead>
+          <tbody id="batchGenPreviewBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let accessToken = localStorage.getItem("lp_access_token") || "";
+    let selectedFile = null;
+
+    // 拖拽事件绑定
+    const dropZone = document.getElementById("dropZone");
+    dropZone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropZone.classList.add("border-cyan-400", "bg-slate-900/90");
+    });
+    dropZone.addEventListener("dragleave", () => {
+      dropZone.classList.remove("border-cyan-400", "bg-slate-900/90");
+    });
+    dropZone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropZone.classList.remove("border-cyan-400", "bg-slate-900/90");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleFileSelect(e.dataTransfer.files[0]);
+      }
+    });
+
+    function handleFileSelect(file) {
+      if (!file) return;
+      selectedFile = file;
+      document.getElementById("selectedFileName").innerHTML =
+        `<span class="text-cyan-400 mono">${file.name}</span> <span class="text-slate-400 text-xs">(${(file.size / 1024).toFixed(1)} KB)</span>`;
+      document.getElementById("uploadBtn").disabled = false;
+    }
+
+    function toggleForcePwd() {
+      const checked = document.getElementById("forceRecheckBox").checked;
+      const pwdInput = document.getElementById("forceAdminPwd");
+      pwdInput.classList.toggle("hidden", !checked);
+    }
+
+    function openSpecModal() {
+      const m = document.getElementById("specModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+    function closeSpecModal() {
+      const m = document.getElementById("specModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+    function downloadSampleCsv() {
+      const content = "\uFEFFemail\njohn.doe@acme-ind.com;sales@acme-ind.com\ninfo@globaltech.de\ncontact@pacific-log.hk\n";
+      const blob = new Blob([content], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "sample_leads.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function showAuthModal(msg) {
+      const modal = document.getElementById("authModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      if (msg) {
+        const err = document.getElementById("authError");
+        err.textContent = msg;
+        err.classList.remove("hidden");
+      }
+    }
+
+    async function submitAuth() {
+      const val = document.getElementById("tokenInput").value.trim();
+      const fd = new FormData();
+      fd.append("token", val);
+      const res = await fetch("/api/verify-token", { method: "POST", body: fd });
+      if (res.ok) {
+        accessToken = val;
+        localStorage.setItem("lp_access_token", val);
+        document.getElementById("authModal").classList.add("hidden");
+        document.getElementById("authModal").classList.remove("flex");
+        fetchDashboard();
+      } else {
+        showAuthModal("口令验证失败，请核对后重试");
+      }
+    }
+
+    function formatStartTime(isoStr) {
+      if (!isoStr) return "—";
+      const d = new Date(isoStr);
+      if (isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false
+      }).replace(/\//g, "-");
+    }
+
+    function formatDuration(sec) {
+      if (!sec || sec <= 0) return "即将完成";
+      if (sec < 60) return `约 ${sec} 秒`;
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `约 ${m} 分 ${s} 秒`;
+    }
+
+    function renderStatusBadge(status) {
+      if (status === "running") {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 mono font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping"></span>探测中
+        </span>`;
+      }
+      if (status === "queued") {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 mono">
+          排队中
+        </span>`;
+      }
+      if (status === "completed") {
+        return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mono">
+          已完成
+        </span>`;
+      }
+      return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 mono">
+        异常
+      </span>`;
+    }
+
+    async function fetchDashboard() {
+      try {
+        const res = await fetch("/api/dashboard", {
+          headers: { "X-Access-Token": accessToken }
+        });
+        if (res.status === 401) {
+          showAuthModal();
+          return;
+        }
+        const data = await res.json();
+
+        // 更新今日探测额度徽章与控制面板进度条
+        if (data.daily_quota) {
+          const dq = data.daily_quota;
+          const remainPct = dq.limit > 0 ? Math.max(0, Math.min(100, Math.round((dq.remaining / dq.limit) * 100))) : 0;
+          const qText = document.getElementById("quotaText");
+          const qBadge = document.getElementById("quotaBadge");
+          const pRemain = document.getElementById("panelQuotaRemain");
+          const pUsed = document.getElementById("panelQuotaUsed");
+          const pBar = document.getElementById("panelQuotaBar");
+
+          if (qText) qText.textContent = `${dq.remaining.toLocaleString()} / ${dq.limit.toLocaleString()} 次`;
+          if (pRemain) pRemain.textContent = `${dq.remaining.toLocaleString()} / ${dq.limit.toLocaleString()} 次`;
+          if (pUsed) pUsed.textContent = `今日已用: ${dq.used.toLocaleString()} 次`;
+          if (pBar) pBar.style.width = `${remainPct}%`;
+
+          if (dq.remaining <= 200) {
+            if (qText) qText.className = "mono font-bold text-rose-400";
+            if (qBadge) qBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full bg-rose-950/60 border border-rose-500/50 text-xs";
+            if (pRemain) pRemain.className = "mono font-bold text-rose-400 text-sm";
+            if (pBar) pBar.className = "h-full bg-rose-500 transition-all duration-500";
+          } else {
+            if (qText) qText.className = "mono font-bold text-cyan-300";
+            if (qBadge) qBadge.className = "flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/90 border border-cyan-500/30 text-xs";
+            if (pRemain) pRemain.className = "mono font-bold text-cyan-300 text-sm";
+            if (pBar) pBar.className = "h-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-purple-500 transition-all duration-500";
+          }
+        }
+
+        // 更新顶部指标卡
+        const cs = data.cache_stats || {};
+        document.getElementById("statTotal").textContent = (cs.total ?? 0).toLocaleString();
+        document.getElementById("statSafe").textContent = (cs.safe ?? 0).toLocaleString();
+        document.getElementById("statCatchAll").textContent = (cs.catch_all_risky ?? 0).toLocaleString();
+        document.getElementById("statOutlook").textContent = (cs.outlook_protected ?? 0).toLocaleString();
+        document.getElementById("statInvalid").textContent = (cs.invalid ?? 0).toLocaleString();
+
+        // 更新 Reacher 状态
+        const dot = document.getElementById("engineDot");
+        const txt = document.getElementById("engineText");
+        if (data.reacher_alive) {
+          dot.className = "w-2 h-2 rounded-full bg-emerald-400 pulse-dot";
+          txt.className = "mono font-semibold text-emerald-400";
+          txt.textContent = "ONLINE";
+        } else {
+          dot.className = "w-2 h-2 rounded-full bg-rose-500";
+          txt.className = "mono font-semibold text-rose-400";
+          txt.textContent = "OFFLINE";
+        }
+
+        // 渲染任务列表
+        const tbody = document.getElementById("taskTableBody");
+        const tasks = data.tasks || [];
+        if (tasks.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-slate-500">暂无任务记录，上传上方 CSV 即可开始清洗</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = tasks.map(t => {
+          const pct = t.total_rows > 0 ? Math.min(100, Math.round((t.processed_rows / t.total_rows) * 100)) : 0;
+          const st = t.stats || {};
+          let etaHtml = `<span class="text-slate-500">—</span>`;
+          if (t.queue_info) {
+            etaHtml = `
+              <div class="text-cyan-300 mono font-semibold">${formatDuration(t.queue_info.estimated_seconds)}</div>
+              <div class="text-[11px] text-slate-500">队列第 ${t.queue_info.queue_position} 位 · 待测 ${t.pending_probe_rows} 行</div>
+            `;
+          } else if (t.status === "completed") {
+            etaHtml = `<span class="text-emerald-400/80 text-[11px]">已归档可下载</span>`;
+          }
+
+          const dlBtn = t.status === "completed"
+            ? `<a href="/api/download/${t.task_id}?token=${encodeURIComponent(accessToken)}"
+                 class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 font-semibold transition">
+                 ⬇ 下载 CSV
+               </a>`
+            : `<span class="text-slate-600 mono text-[11px]">处理中...</span>`;
+
+          return `
+            <tr class="hover:bg-slate-900/50 transition">
+              <td class="py-3.5 px-3 whitespace-nowrap">${renderStatusBadge(t.status)}</td>
+              <td class="py-3.5 px-3">
+                <div class="font-semibold text-slate-200 max-w-[220px] truncate" title="${t.filename}">${t.filename}</div>
+                <div class="text-[11px] text-slate-500 mono">${t.task_id}</div>
+              </td>
+              <td class="py-3.5 px-3 whitespace-nowrap mono text-[11px] text-slate-300">
+                ${formatStartTime(t.created_at)}
+              </td>
+              <td class="py-3.5 px-3 min-w-[190px]">
+                <div class="flex justify-between text-[11px] mono mb-1">
+                  <span class="text-slate-300">${t.processed_rows} / ${t.total_rows} (${pct}%)</span>
+                  <span class="text-cyan-400">缓存命中 ${t.cache_hit_rows}</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-cyan-400 to-purple-500 transition-all duration-500" style="width: ${pct}%"></div>
+                </div>
+              </td>
+              <td class="py-3.5 px-3 whitespace-nowrap mono text-[11px]">
+                <span class="text-emerald-400 mr-2">Safe:${st.safe || 0}</span>
+                <span class="text-amber-400 mr-2">Catch:${st.catch_all_risky || 0}</span>
+                <span class="text-purple-400 mr-2">M365:${st.outlook_protected || 0}</span>
+                <span class="text-rose-400">Inv:${st.invalid || 0}</span>
+              </td>
+              <td class="py-3.5 px-3 whitespace-nowrap">${etaHtml}</td>
+              <td class="py-3.5 px-3 text-right whitespace-nowrap">${dlBtn}</td>
+            </tr>
+          `;
+        }).join("");
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    
+    async function submitQuickProbe() {
+      const input = document.getElementById("quickEmailInput");
+      const btn = document.getElementById("quickProbeBtn");
+      const box = document.getElementById("quickProbeResult");
+      const val = input.value.trim();
+      if (!val) return;
+
+      btn.disabled = true;
+      btn.textContent = "⏳ 正在 SMTP 握手探测...";
+      box.classList.remove("hidden");
+      box.innerHTML = `<div class="text-xs text-cyan-300 mono animate-pulse">正在连接目标邮件服务器执行 RCPT TO 探测，请稍候（约 1~3 秒）...</div>`;
+
+      const fd = new FormData();
+      fd.append("raw_input", val);
+
+      try {
+        const res = await fetch("/api/quick-probe", {
+          method: "POST",
+          headers: { "X-Access-Token": accessToken },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          box.innerHTML = `<div class="text-xs text-rose-400">${data.detail || "检测失败"}</div>`;
+        } else {
+          const stMap = {
+            safe: { label: "SAFE · 高可信送达", cls: "text-emerald-400 bg-emerald-500/15 border-emerald-500/40" },
+            catch_all_risky: { label: "CATCH-ALL · 全接收域", cls: "text-amber-400 bg-amber-500/15 border-amber-500/40" },
+            outlook_protected: { label: "OUTLOOK_PROTECTED · 微软防探测域", cls: "text-purple-400 bg-purple-500/15 border-purple-500/40" },
+            invalid: { label: "INVALID · 无效退信拦截", cls: "text-rose-400 bg-rose-500/15 border-rose-500/40" },
+            skip_aggregator_domain: { label: "SKIP · 免费/聚合域名跳过", cls: "text-slate-300 bg-slate-800 border-slate-700" },
+            invalid_format: { label: "FORMAT ERROR · 邮箱格式有误", cls: "text-rose-400 bg-rose-500/15 border-rose-500/40" }
+          };
+          const badge = stMap[data.verify_status] || { label: data.verify_status, cls: "text-cyan-300 bg-cyan-500/15 border-cyan-500/30" };
+          box.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/80 border border-slate-800 rounded-xl px-4 py-3 text-xs">
+              <div class="flex flex-wrap items-center gap-3">
+                <span class="px-2.5 py-1 rounded-full border mono font-bold ${badge.cls}">${badge.label}</span>
+                <span class="mono text-white font-semibold">${data.verified_email || val}</span>
+                ${data.mx_records ? `<span class="text-slate-400 mono text-[11px]">MX: ${data.mx_records}</span>` : ""}
+              </div>
+              <div class="text-[11px] ${data.saved_to_db ? "text-emerald-400" : "text-slate-400"}">
+                ${data.saved_to_db ? "✔ 已写入/覆盖 PostgreSQL 缓存库" : data.message}
+              </div>
+            </div>
+          `;
+          fetchDashboard();
+        }
+      } catch (e) {
+        box.innerHTML = `<div class="text-xs text-rose-400">网络请求异常，请检查服务器连接</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ 立即检测并入库";
+      }
+    }
+
+    async function submitUpload() {
+      if (!selectedFile) return;
+      const btn = document.getElementById("uploadBtn");
+      const fb = document.getElementById("uploadFeedback");
+      const force = document.getElementById("forceRecheckBox").checked;
+      const adminPwd = document.getElementById("forceAdminPwd").value;
+
+      btn.disabled = true;
+      btn.textContent = "正在解析并匹配缓存...";
+      fb.classList.add("hidden");
+
+      const fd = new FormData();
+      fd.append("file", selectedFile);
+      fd.append("force_recheck", force ? "true" : "false");
+      fd.append("admin_password", adminPwd);
+
+      try {
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "X-Access-Token": accessToken },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          fb.className = "text-xs text-left text-rose-300 bg-rose-950/70 border border-rose-500/50 rounded-xl p-3 mt-2 leading-relaxed";
+          fb.textContent = "⛔ " + (data.detail || "上传失败");
+          fb.classList.remove("hidden");
+        } else {
+          fb.className = "text-xs text-center text-emerald-400 mt-2";
+          fb.textContent = data.message;
+          fb.classList.remove("hidden");
+          selectedFile = null;
+          document.getElementById("csvInput").value = "";
+          document.getElementById("selectedFileName").textContent = "点击选择或将 CSV 文件拖拽至此处";
+          fetchDashboard();
+        }
+      } catch (e) {
+        fb.className = "text-xs text-center text-rose-400 mt-2";
+        fb.textContent = "网络请求异常，请检查服务器连接";
+        fb.classList.remove("hidden");
+      } finally {
+        btn.textContent = "启动智能核验任务";
+        btn.disabled = !selectedFile;
+      }
+    }
+
+    function openAdminModal() {
+      const m = document.getElementById("adminModal");
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    }
+    function closeAdminModal() {
+      const m = document.getElementById("adminModal");
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    }
+
+    async function submitImportCache() {
+      const fileInput = document.getElementById("importCsvFile");
+      const pwd = document.getElementById("importAdminPwd").value;
+      const msg = document.getElementById("importMsg");
+      if (!fileInput.files || !fileInput.files[0]) {
+        msg.className = "text-xs text-rose-400";
+        msg.textContent = "请选择已验证的 CSV 文件";
+        msg.classList.remove("hidden");
+        return;
+      }
+      const fd = new FormData();
+      fd.append("file", fileInput.files[0]);
+      fd.append("admin_password", pwd);
+
+      const res = await fetch("/api/import-cache", {
+        method: "POST",
+        headers: { "X-Access-Token": accessToken },
+        body: fd
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        msg.className = "text-xs text-rose-400";
+        msg.textContent = data.detail || "同步失败";
+      } else {
+        msg.className = "text-xs text-emerald-400";
+        msg.textContent = `同步成功！已写入/覆盖 ${data.updated_count} 条缓存记录并刷新有效期。`;
+        fetchDashboard();
+      }
+      msg.classList.remove("hidden");
+    }
+
+    // 初始化加载并开启 2 秒轮询
+    fetchDashboard();
+    setInterval(fetchDashboard, 2000);
+  </script>
+
+  <script>
+    // ==================== 双模式视图切换与模式二生成逻辑 ====================
+    let lastSingleJoined = "";
+    let selectedGenFile = null;
+    let lastGeneratedCsvContent = "";
+    let lastGeneratedFilename = "generated_candidates.csv";
+
+    function switchWorkspace(mode) {
+      const vVerify = document.getElementById("viewVerify");
+      const vGen = document.getElementById("viewGenerate");
+      const btnVerify = document.getElementById("tabBtnVerify");
+      const btnGen = document.getElementById("tabBtnGenerate");
+
+      const activeCls = "px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 bg-cyan-500/20 text-cyan-300 border border-cyan-400/40 shadow";
+      const inactiveCls = "px-3.5 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 text-slate-400 hover:text-white border border-transparent";
+
+      if (mode === "generate") {
+        vVerify.classList.add("hidden");
+        vGen.classList.remove("hidden");
+        btnGen.className = activeCls;
+        btnVerify.className = inactiveCls;
+      } else {
+        vGen.classList.add("hidden");
+        vVerify.classList.remove("hidden");
+        btnVerify.className = activeCls;
+        btnGen.className = inactiveCls;
+        fetchDashboard();
+      }
+    }
+
+    async function runSingleGenerate() {
+      const fullName = document.getElementById("genFullName").value.trim();
+      const domain = document.getElementById("genDomain").value.trim();
+      const company = document.getElementById("genCompany").value.trim();
+      const maxCands = parseInt(document.getElementById("genMaxCands").value || "6", 10);
+      const btn = document.getElementById("singleGenBtn");
+      const box = document.getElementById("singleGenResult");
+      const badge = document.getElementById("singleRuleBadge");
+      const list = document.getElementById("singleCandidateList");
+      const copyBtn = document.getElementById("singleCopyBtn");
+
+      if (!fullName) {
+        alert("请填写【高管全名】");
+        return;
+      }
+      if (!domain && !company) {
+        alert("请至少填写【公司名称】或【企业域名】其中一项");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = domain ? "正在匹配规则库并生成..." : "正在检索公司域名并生成...";
+      try {
+        const res = await fetch("/api/generate-candidates", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Access-Token": accessToken
+          },
+          body: JSON.stringify({ full_name: fullName, domain: domain, company: company, max_candidates: maxCands })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          lastSingleJoined = "";
+          copyBtn.classList.add("hidden");
+          badge.innerHTML = `<span class="px-3 py-1 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/40 mono font-bold">⛔ ${data.detail || "未检测到该域名"}</span>`;
+          list.innerHTML = `<p class="text-xs text-slate-400">未能在本地规则库及联网检索中定位到有效企业官方域名，请检查公司名称拼写或手动补充域名后重试。</p>`;
+          box.classList.remove("hidden");
+          return;
+        }
+
+        copyBtn.classList.remove("hidden");
+        lastSingleJoined = data.joined_emails || "";
+
+        const srcMap = {
+          "input_domain": `<span class="px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mono">🌐 指定域名：${data.domain}</span>`,
+          "db_matched": `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mono">🗄️ 规则库匹配域名：${data.domain}</span>`,
+          "web_searched": `<span class="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 mono">🔍 联网搜得官网域名：${data.domain}</span>`
+        };
+        const domTag = srcMap[data.resolve_source] || "";
+
+        let ruleTag = "";
+        if (data.rule_info && data.rule_info.known) {
+          ruleTag = `<span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 mono">🎯 命中模板：<b>${data.rule_info.pattern}</b>（n=${data.rule_info.sample_count} · ${data.rule_info.domain_status}）</span>`;
+        } else {
+          ruleTag = `<span class="px-2.5 py-1 rounded-full bg-purple-500/15 text-purple-300 border border-purple-500/30 mono">🌏 亚太高管权重 Top ${data.candidates.length}</span>`;
+        }
+
+        badge.innerHTML = domTag + ruleTag;
+        list.innerHTML = (data.candidates || []).map((em, idx) => `
+          <span onclick="navigator.clipboard.writeText('${em}')" title="点击复制"
+            class="cursor-pointer px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border ${idx === 0 ? 'border-cyan-400/60 text-cyan-300 font-bold' : 'border-slate-700 text-slate-300'} mono text-xs">
+            #${idx + 1} ${em}
+          </span>
+        `).join("");
+
+        box.classList.remove("hidden");
+      } catch (e) {
+        alert("网络请求异常，请检查连接");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ 立即生成候选邮箱矩阵";
+      }
+    }
+
+    function copyJoinedEmails() {
+      if (!lastSingleJoined) return;
+      navigator.clipboard.writeText(lastSingleJoined);
+      alert("已复制候选邮箱串：\n" + lastSingleJoined);
+    }
+
+    function downloadGenTemplate() {
+      const sample = "full_name,company,domain\nJane Doe,Example Corp,\nJohn Smith,Acme Ltd,acme.example\nChan Tai Man (David),Sample Holdings,\n";
+      const blob = new Blob(["\uFEFF" + sample], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "leadpulse_generate_template.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function handleGenFileSelect(file) {
+      if (!file) return;
+      selectedGenFile = file;
+      document.getElementById("genFileName").textContent = `已就绪：${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      document.getElementById("batchGenBtn").disabled = false;
+    }
+
+    function handleGenFileDrop(e) {
+      e.preventDefault();
+      e.currentTarget.classList.remove("border-purple-400", "bg-purple-950/20");
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handleGenFileSelect(e.dataTransfer.files[0]);
+      }
+    }
+
+    
+    function showBatchNullLimitDropdown() {
+      const dd = document.getElementById("batchNullLimitDropdown");
+      if (dd) dd.classList.remove("hidden");
+    }
+    function hideBatchNullLimitDropdown() {
+      const dd = document.getElementById("batchNullLimitDropdown");
+      if (dd) dd.classList.add("hidden");
+    }
+    function toggleBatchNullLimitDropdown() {
+      const dd = document.getElementById("batchNullLimitDropdown");
+      if (!dd) return;
+      dd.classList.toggle("hidden");
+      if (!dd.classList.contains("hidden")) {
+        document.getElementById("batchNullPatternLimit")?.focus();
+      }
+    }
+    function selectBatchNullLimit(val) {
+      const inp = document.getElementById("batchNullPatternLimit");
+      if (inp) inp.value = String(val);
+      hideBatchNullLimitDropdown();
+    }
+    function handleBatchNullLimitInput(val) {
+      const trimmed = String(val || "").trim().toLowerCase();
+      if ("all".startsWith(trimmed) || /^\d*$/.test(trimmed)) {
+        showBatchNullLimitDropdown();
+      }
+    }
+    function normalizeBatchNullLimit(rawVal) {
+      const v = String(rawVal ?? "10").trim().toLowerCase();
+      if (v === "all") return "all";
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) && n > 0 ? String(n) : "10";
+    }
+
+    async function runBatchGenerate() {
+      if (!selectedGenFile) return;
+      const btn = document.getElementById("batchGenBtn");
+      const status = document.getElementById("batchGenStatus");
+      const maxCands = document.getElementById("genMaxCands").value || "6";
+
+      btn.disabled = true;
+      btn.textContent = "正在解析域名并匹配规则库生成...";
+      status.classList.add("hidden");
+
+      try {
+        const fd = new FormData();
+        fd.append("file", selectedGenFile);
+        const nullPatLimit = normalizeBatchNullLimit(document.getElementById("batchNullPatternLimit")?.value);
+        fd.append("max_candidates", maxCands);
+        fd.append("null_pattern_limit", nullPatLimit);
+
+        const res = await fetch("/api/generate-batch-csv", {
+          method: "POST",
+          headers: { "X-Access-Token": accessToken },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          status.className = "text-xs text-rose-400";
+          status.textContent = "⛔ " + (data.detail || "批量生成失败");
+          status.classList.remove("hidden");
+          return;
+        }
+
+        lastGeneratedCsvContent = data.csv_content;
+        lastGeneratedFilename = data.filename || "generated_candidates.csv";
+
+        const s = data.stats;
+        document.getElementById("batchGenSummaryBadge").textContent =
+          `共 ${s.total} 行 · 成功生成 ${s.generated} 行 · 命中规则 ${s.rule_matched} · 联网补全域名 ${s.web_searched} · 未检测到域名 ${s.not_found}`;
+
+        const tbody = document.getElementById("batchGenPreviewBody");
+        tbody.innerHTML = (data.preview || []).map(r => {
+          const name = r.full_name || r.name || `${r.first_name || ""} ${r.last_name || ""}`.trim() || "-";
+          const comp = r.company || r.Company || "-";
+          const domDisplay = r.resolved_domain || r.domain || "-";
+          const isNotFound = r.domain_status === "domain_not_found";
+          return `
+            <tr class="hover:bg-slate-900/60">
+              <td class="py-2.5 px-3 font-medium text-white">${name}</td>
+              <td class="py-2.5 px-3 text-slate-300">${comp}</td>
+              <td class="py-2.5 px-3 mono ${isNotFound ? 'text-rose-400 font-bold' : 'text-cyan-300'}">${domDisplay}</td>
+              <td class="py-2.5 px-3 mono ${isNotFound ? 'text-rose-400' : 'text-purple-300'}">${r.matched_pattern || "-"}</td>
+              <td class="py-2.5 px-3 mono text-emerald-300 break-all">${r.email || "<span class='text-rose-400'>未检测到该域名</span>"}</td>
+            </tr>
+          `;
+        }).join("");
+
+        document.getElementById("batchGenPreviewSection").classList.remove("hidden");
+      } catch (e) {
+        status.className = "text-xs text-rose-400";
+        status.textContent = "网络请求异常，请检查服务器连接";
+        status.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🚀 批量生成待验证邮箱表";
+      }
+    }
+
+    function downloadGeneratedCsv() {
+      if (!lastGeneratedCsvContent) return;
+      const blob = new Blob(["\uFEFF" + lastGeneratedCsvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = lastGeneratedFilename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function pushGeneratedToVerify() {
+      if (!lastGeneratedCsvContent) return;
+      const btn = document.getElementById("pushToVerifyBtn");
+      btn.disabled = true;
+      btn.textContent = "正在投递至核验队列...";
+
+      try {
+        const blob = new Blob([lastGeneratedCsvContent], { type: "text/csv;charset=utf-8;" });
+        const fd = new FormData();
+        fd.append("file", blob, lastGeneratedFilename);
+
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: { "X-Access-Token": accessToken },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          alert(data.detail || "推送至核验队列失败");
+          return;
+        }
+        switchWorkspace("verify");
+        alert("✅ 已成功推送至模式一核验队列！可在下方队列看板实时查看探测进度。");
+      } catch (e) {
+        alert("网络请求异常，请检查服务器连接");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🛡️ 一键推送至模式一核验队列 →";
+      }
+    }
+  </script>
+
+
+<!-- ADMIN_SAFE_SAMPLE_UI_START -->
+<div id="adminSafeModal" style="display:none; position:fixed; inset:0; z-index:99999; background:rgba(3,7,18,0.88); backdrop-filter:blur(8px); overflow-y:auto; padding:28px 16px;">
+  <div style="max-width:1040px; margin:0 auto; background:#0b1220; border:1px solid rgba(16,185,129,0.35); border-radius:16px; box-shadow:0 25px 60px rgba(0,0,0,0.65); overflow:hidden; color:#e2e8f0; font-family:system-ui,-apple-system,sans-serif;">
+    <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 24px; background:linear-gradient(90deg, rgba(16,185,129,0.14), rgba(6,182,212,0.08)); border-bottom:1px solid rgba(148,163,184,0.15);">
+      <div>
+        <div style="font-size:11px; letter-spacing:1.4px; color:#34d399; font-weight:700; text-transform:uppercase;">ADMIN PRIVILEGED // ZERO-QUOTA SAMPLE INGESTION</div>
+        <h2 style="margin:4px 0 0; font-size:19px; font-weight:700; color:#f8fafc;">🔐 已知有效邮箱缓存直录 & 命名规则联动加分台</h2>
+      </div>
+      <button type="button" onclick="window.closeAdminSafeModal()" style="background:rgba(30,41,59,0.9); color:#cbd5e1; border:1px solid rgba(148,163,184,0.25); border-radius:8px; padding:7px 14px; cursor:pointer; font-size:13px;">✕ 返回工作台</button>
+    </div>
+
+    <div style="padding:22px 24px;">
+      <div style="background:rgba(15,23,42,0.85); border:1px solid rgba(56,189,248,0.22); border-radius:10px; padding:12px 16px; margin-bottom:18px; font-size:13px; line-height:1.65; color:#94a3b8;">
+        <strong style="color:#38bdf8;">执行逻辑：</strong>
+        ① 输入的已知有效邮箱直接以 <span style="color:#34d399; font-weight:600;">safe（10.0 满分）</span> 写入缓存库（免 SMTP 验证，不扣额度）；
+        ② 自动反推该邮箱在对应域名下的命名格式（如 <code style="color:#e2e8f0;">first.last</code> / <code style="color:#e2e8f0;">f.last</code>）；
+        ③ 规则库已有该命名格式则 <span style="color:#fbbf24; font-weight:600;">样本数 +1</span>（否则新建并设为优先），同时自动给缓存表中<strong style="color:#e2e8f0;">同域名 + 同命名格式</strong>的待定邮箱 <span style="color:#34d399; font-weight:600;">+0.5 分</span>（上限 9.0 分）。
+      </div>
+
+      <div style="background:#0f172a; border:1px solid rgba(251,191,36,0.3); border-radius:10px; padding:14px 16px; margin-bottom:18px; display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+        <div style="min-width:175px;">
+          <div style="font-size:13px; font-weight:600; color:#fbbf24;">🔑 数据库管理员密码 *</div>
+          <div style="font-size:11px; color:#64748b;">需通过 PostgreSQL 管理员鉴权</div>
+        </div>
+        <div style="flex:1; min-width:220px; display:flex; gap:8px;">
+          <input id="adminDbPasswordInput" type="password" placeholder="请输入数据库 admin 密码..." style="flex:1; background:#020617; border:1px solid rgba(148,163,184,0.3); border-radius:8px; padding:9px 12px; color:#f8fafc; font-size:13px; outline:none;" />
+          <button type="button" onclick="window.toggleAdminPwdVis()" style="background:#1e293b; color:#94a3b8; border:1px solid rgba(148,163,184,0.2); border-radius:8px; padding:0 12px; cursor:pointer; font-size:12px;">显示</button>
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#94a3b8; cursor:pointer;">
+          <input id="adminRememberPwd" type="checkbox" checked /> 本次会话记住密码
+        </label>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; margin-bottom:18px;">
+        <div style="background:#0f172a; border:1px solid rgba(148,163,184,0.16); border-radius:12px; padding:16px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+            <span style="font-size:13px; font-weight:600; color:#f1f5f9;">方式一：直接粘贴已知有效邮箱</span>
+            <span style="font-size:11px; color:#64748b;">每行一条，支持附带姓名</span>
+          </div>
+          <textarea id="adminRawEmailsInput" rows="7" placeholder="例如（每行一条，支持仅填邮箱或附带姓名）：
+jane.doe@example.com
+Jane Doe, jane.doe@example.com
+Chan Tai Man	chan.tai.man@example.com" style="width:100%; box-sizing:border-box; background:#020617; border:1px solid rgba(148,163,184,0.25); border-radius:8px; padding:10px 12px; color:#e2e8f0; font-size:13px; line-height:1.55; resize:vertical; outline:none;"></textarea>
+          <div style="font-size:11px; color:#64748b; margin-top:6px;">提示：带上姓名可更精准区分 <code style="color:#94a3b8;">flast</code> 与 <code style="color:#94a3b8;">firstlast</code> 等无点号格式。</div>
+        </div>
+
+        <div style="background:#0f172a; border:1px solid rgba(148,163,184,0.16); border-radius:12px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <span style="font-size:13px; font-weight:600; color:#f1f5f9;">方式二：上传有效邮箱表格 (.csv / .xlsx)</span>
+              <a href="javascript:void(0)" onclick="window.downloadAdminSampleTemplate()" style="font-size:12px; color:#38bdf8; text-decoration:none;">⬇ 下载样本模板</a>
+            </div>
+            <label for="adminSampleFileInput" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:148px; border:1.5px dashed rgba(52,211,153,0.4); border-radius:10px; background:rgba(2,6,23,0.65); cursor:pointer; text-align:center; padding:12px;">
+              <div style="font-size:24px; margin-bottom:6px;">📄</div>
+              <div id="adminSelectedFileName" style="font-size:13px; color:#e2e8f0; font-weight:500;">点击选择 .csv 或 .xlsx 表格文件</div>
+              <div style="font-size:11px; color:#64748b; margin-top:4px;">包含 email（或 邮箱）列即可，可选 full_name（姓名）列</div>
+              <input id="adminSampleFileInput" type="file" accept=".csv,.xlsx,.xls" style="display:none;" onchange="window.onAdminSampleFileChange(this)" />
+            </label>
+          </div>
+          <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+            <button type="button" onclick="window.clearAdminSampleInputs()" style="background:transparent; color:#94a3b8; border:1px solid rgba(148,163,184,0.2); border-radius:6px; padding:4px 10px; font-size:11px; cursor:pointer;">清空输入</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="adminSubmitSafeBtn" type="button" onclick="window.submitAdminSafeSamples()" style="width:100%; padding:13px; border:none; border-radius:10px; background:linear-gradient(90deg, #10b981, #06b6d4); color:#020617; font-size:14px; font-weight:700; cursor:pointer; letter-spacing:0.5px;">
+        ⚡ 验证管理员密码并入库（按 safe 10分写入 + 反推命名格式 + 同格式缓存自动加分）
+      </button>
+
+      <div id="adminImportResultBox" style="display:none; margin-top:20px; background:#0f172a; border:1px solid rgba(52,211,153,0.35); border-radius:12px; padding:16px;">
+        <div id="adminImportSummary" style="font-size:14px; font-weight:600; color:#34d399; margin-bottom:12px;"></div>
+        <div style="max-height:260px; overflow-y:auto; border:1px solid rgba(148,163,184,0.15); border-radius:8px;">
+          <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+            <thead>
+              <tr style="background:#1e293b; color:#94a3b8;">
+                <th style="padding:8px 10px;">入库有效邮箱 (10.0分)</th>
+                <th style="padding:8px 10px;">关联姓名</th>
+                <th style="padding:8px 10px;">企业域名</th>
+                <th style="padding:8px 10px;">反推命名格式</th>
+                <th style="padding:8px 10px;">规则库变化</th>
+                <th style="padding:8px 10px;">联动提分邮箱数</th>
+              </tr>
+            </thead>
+            <tbody id="adminImportResultBody" style="color:#e2e8f0;"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.openAdminSafeModal = function() {
+  const modal = document.getElementById("adminSafeModal");
+  if (!modal) return alert("未找到样本库管理弹窗元素");
+  if (modal.parentElement !== document.body) {
+    document.body.appendChild(modal);
+  }
+  modal.style.display = "block";
+  const savedPwd = sessionStorage.getItem("lp_admin_db_pwd");
+  if (savedPwd) {
+    document.getElementById("adminDbPasswordInput").value = savedPwd;
+  }
+};
+
+window.closeAdminSafeModal = function() {
+  const modal = document.getElementById("adminSafeModal");
+  if (modal) modal.style.display = "none";
+};
+
+window.toggleAdminPwdVis = function() {
+  const inp = document.getElementById("adminDbPasswordInput");
+  inp.type = inp.type === "password" ? "text" : "password";
+};
+
+window.onAdminSampleFileChange = function(input) {
+  const label = document.getElementById("adminSelectedFileName");
+  if (input.files && input.files.length > 0) {
+    label.textContent = "✅ 已选择文件: " + input.files[0].name;
+    label.style.color = "#34d399";
+  } else {
+    label.textContent = "点击选择 .csv 或 .xlsx 表格文件";
+    label.style.color = "#e2e8f0";
+  }
+};
+
+window.clearAdminSampleInputs = function() {
+  document.getElementById("adminRawEmailsInput").value = "";
+  const fileInp = document.getElementById("adminSampleFileInput");
+  fileInp.value = "";
+  window.onAdminSampleFileChange(fileInp);
+  document.getElementById("adminImportResultBox").style.display = "none";
+};
+
+window.downloadAdminSampleTemplate = function() {
+  const csvContent = "﻿full_name,email\nJane Doe,jane.doe@example.com\nJohn Smith,john.smith@example.com\n";
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "safe_email_samples_template.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+};
+
+window.submitAdminSafeSamples = async function() {
+  const pwd = document.getElementById("adminDbPasswordInput").value.trim();
+  const rawText = document.getElementById("adminRawEmailsInput").value.trim();
+  const fileInp = document.getElementById("adminSampleFileInput");
+  const fileObj = fileInp.files && fileInp.files.length > 0 ? fileInp.files[0] : null;
+
+  if (!pwd) {
+    alert("请输入数据库管理员密码！");
+    document.getElementById("adminDbPasswordInput").focus();
+    return;
+  }
+  if (!rawText && !fileObj) {
+    alert("请粘贴已知有效邮箱，或上传 .csv / .xlsx 表格文件！");
+    return;
+  }
+
+  const btn = document.getElementById("adminSubmitSafeBtn");
+  const origText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "⏳ 正在校验管理员权限并写入规则库与缓存表...";
+
+  try {
+    const fd = new FormData();
+    fd.append("db_password", pwd);
+    fd.append("raw_text", rawText);
+    if (fileObj) {
+      fd.append("file", fileObj);
+    }
+
+    const headers = {};
+    const token = localStorage.getItem("access_token") || sessionStorage.getItem("access_token") || "";
+    if (token) headers["X-Access-Token"] = token;
+
+    const resp = await fetch("/api/admin/import-safe-samples", {
+      method: "POST",
+      headers: headers,
+      body: fd
+    });
+    const data = await resp.json();
+
+    if (!resp.ok || !data.ok) {
+      alert("❌ 操作失败：" + (data.detail || "未知错误"));
+      return;
+    }
+
+    if (document.getElementById("adminRememberPwd").checked) {
+      sessionStorage.setItem("lp_admin_db_pwd", pwd);
+    } else {
+      sessionStorage.removeItem("lp_admin_db_pwd");
+    }
+
+    const resBox = document.getElementById("adminImportResultBox");
+    const summary = document.getElementById("adminImportSummary");
+    const tbody = document.getElementById("adminImportResultBody");
+
+    summary.textContent = `🎉 入库完成：共写入 ${data.imported_count} 条 safe 邮箱（10.0分），规则库新增 ${data.patterns_created} 条 / 样本数+1 更新 ${data.patterns_updated} 条，联动为 ${data.boosted_cache_rows} 条同域名同格式缓存邮箱加分！`;
+    tbody.innerHTML = (data.details || []).map(item => `
+      <tr style="border-top:1px solid rgba(148,163,184,0.12);">
+        <td style="padding:8px 10px; color:#34d399; font-family:monospace;">${item.email}</td>
+        <td style="padding:8px 10px;">${item.full_name}</td>
+        <td style="padding:8px 10px;">${item.domain}</td>
+        <td style="padding:8px 10px;"><code style="background:#1e293b; padding:2px 6px; border-radius:4px; color:#38bdf8;">${item.pattern}</code></td>
+        <td style="padding:8px 10px; color:#fbbf24;">${item.pattern_action}</td>
+        <td style="padding:8px 10px; color:#34d399; font-weight:600;">+${item.boosted_count} 条 (+0.5分)</td>
+      </tr>
+    `).join("");
+    resBox.style.display = "block";
+  } catch (err) {
+    alert("❌ 请求异常：" + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origText;
+  }
+};
+</script>
+<!-- ADMIN_SAFE_SAMPLE_UI_END -->
+<script id="topBarSpreadScript">
+(function() {
+  function syncTopBarAlignment() {
+    const mode1Btn = Array.from(document.querySelectorAll("button, a")).find(
+      el => el.textContent && el.textContent.includes("模式一：邮箱核验")
+    );
+    const mode2Btn = Array.from(document.querySelectorAll("button, a")).find(
+      el => el.textContent && el.textContent.includes("模式二：邮箱生成")
+    );
+    const syncBtn = Array.from(document.querySelectorAll("button, a")).find(
+      el => el.textContent && el.textContent.includes("同步缓存库")
+    );
+    const adminBtn = document.getElementById("btnOpenAdminSafeModal");
+    if (!mode1Btn || !syncBtn) return;
+
+    let bar = mode1Btn.parentElement;
+    while (bar && bar !== document.body && !bar.contains(syncBtn)) {
+      bar = bar.parentElement;
+    }
+    if (!bar || bar === document.body) return;
+
+    // 1. 维持左右两端分散与单行防折行
+    bar.style.setProperty("display", "flex", "important");
+    bar.style.setProperty("flex-direction", "row", "important");
+    bar.style.setProperty("flex-wrap", "nowrap", "important");
+    bar.style.setProperty("align-items", "center", "important");
+    bar.style.setProperty("justify-content", "space-between", "important");
+    bar.style.setProperty("gap", "16px", "important");
+    bar.style.setProperty("box-sizing", "border-box", "important");
+
+    let leftGroup = document.getElementById("lpTopLeftGroup");
+    if (!leftGroup) {
+      leftGroup = document.createElement("div");
+      leftGroup.id = "lpTopLeftGroup";
+      bar.insertBefore(leftGroup, bar.firstChild);
+    }
+    leftGroup.style.setProperty("display", "flex", "important");
+    leftGroup.style.setProperty("flex-direction", "row", "important");
+    leftGroup.style.setProperty("flex-wrap", "nowrap", "important");
+    leftGroup.style.setProperty("align-items", "center", "important");
+    leftGroup.style.setProperty("gap", "10px", "important");
+    leftGroup.style.setProperty("flex-shrink", "0", "important");
+
+    [mode1Btn, mode2Btn, adminBtn].forEach(btn => {
+      if (btn && btn.parentElement !== leftGroup) {
+        btn.style.marginLeft = "0";
+        leftGroup.appendChild(btn);
+      }
+    });
+
+    let rightGroup = document.getElementById("lpTopRightGroup");
+    if (!rightGroup) {
+      rightGroup = document.createElement("div");
+      rightGroup.id = "lpTopRightGroup";
+      bar.appendChild(rightGroup);
+    }
+    rightGroup.style.setProperty("display", "flex", "important");
+    rightGroup.style.setProperty("flex-direction", "row", "important");
+    rightGroup.style.setProperty("flex-wrap", "nowrap", "important");
+    rightGroup.style.setProperty("align-items", "center", "important");
+    rightGroup.style.setProperty("justify-content", "flex-end", "important");
+    rightGroup.style.setProperty("gap", "14px", "important");
+    rightGroup.style.setProperty("margin-left", "auto", "important");
+    rightGroup.style.setProperty("flex-shrink", "0", "important");
+
+    Array.from(bar.children).forEach(child => {
+      if (child !== leftGroup && child !== rightGroup) {
+        rightGroup.appendChild(child);
+      }
+    });
+
+    bar.querySelectorAll("button, a, span, div").forEach(el => {
+      if (el.children.length === 0 || el.tagName === "BUTTON" || el.tagName === "A") {
+        el.style.whiteSpace = "nowrap";
+      }
+    });
+
+    // 2. 对齐“PostgreSQL 有效缓存”左边缘与“无效退信拦截”右边缘
+    const leftCardAnchor = Array.from(document.querySelectorAll("div, section, article")).find(
+      el => el.textContent && el.textContent.includes("PostgreSQL 有效缓存") && el.offsetWidth > 120 && el.offsetWidth < 600
+    );
+    const rightCardAnchor = Array.from(document.querySelectorAll("div, section, article")).find(
+      el => el.textContent && el.textContent.includes("无效退信拦截") && el.offsetWidth > 120 && el.offsetWidth < 600
+    );
+
+    if (leftCardAnchor && rightCardAnchor) {
+      const leftCard = leftCardAnchor.closest("[class*='grid'] > div") || leftCardAnchor;
+      const rightCard = rightCardAnchor.closest("[class*='grid'] > div") || rightCardAnchor;
+      const lRect = leftCard.getBoundingClientRect();
+      const rRect = rightCard.getBoundingClientRect();
+      const targetLeft = Math.round(lRect.left);
+      const targetWidth = Math.round(rRect.right - lRect.left);
+
+      if (targetWidth > 400) {
+        bar.style.setProperty("position", "relative", "important");
+        bar.style.setProperty("width", targetWidth + "px", "important");
+        bar.style.setProperty("max-width", targetWidth + "px", "important");
+        const bRect = bar.getBoundingClientRect();
+        const currentOffset = parseFloat(bar.style.left || "0") || 0;
+        const deltaLeft = targetLeft - bRect.left;
+        if (Math.abs(deltaLeft) > 0.5) {
+          bar.style.setProperty("left", (currentOffset + deltaLeft) + "px", "important");
+        }
+      }
+    }
+  }
+
+  function scheduleSync() {
+    syncTopBarAlignment();
+    setTimeout(syncTopBarAlignment, 150);
+    setTimeout(syncTopBarAlignment, 500);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", scheduleSync);
+  } else {
+    scheduleSync();
+  }
+  window.addEventListener("resize", syncTopBarAlignment);
+})();
+</script>
+
+<script id="adminSafeCaptureGuard">
+(function() {
+  function ensureAdminModal() {
+    let modal = document.getElementById("adminSafeModal");
+    if (!modal) {
+      const wrap = document.createElement("div");
+      wrap.innerHTML = `
+        <div id="adminSafeModal" style="display:none; position:fixed; inset:0; z-index:2147483647; background:rgba(3,7,18,0.88); backdrop-filter:blur(8px); overflow-y:auto; padding:28px 16px;">
+          <div style="max-width:1040px; margin:0 auto; background:#0b1220; border:1px solid rgba(16,185,129,0.45); border-radius:16px; box-shadow:0 25px 60px rgba(0,0,0,0.75); overflow:hidden; color:#e2e8f0; font-family:system-ui,-apple-system,sans-serif;">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding:18px 24px; background:linear-gradient(90deg, rgba(16,185,129,0.16), rgba(6,182,212,0.1)); border-bottom:1px solid rgba(148,163,184,0.18);">
+              <div>
+                <div style="font-size:11px; letter-spacing:1.4px; color:#34d399; font-weight:700;">ADMIN PRIVILEGED // ZERO-QUOTA SAMPLE INGESTION</div>
+                <h2 style="margin:4px 0 0; font-size:19px; font-weight:700; color:#f8fafc;">🔐 已知有效邮箱缓存直录 &amp; 命名规则联动加分台</h2>
+              </div>
+              <button id="adminSafeCloseBtn" type="button" style="background:rgba(30,41,59,0.95); color:#cbd5e1; border:1px solid rgba(148,163,184,0.3); border-radius:8px; padding:7px 14px; cursor:pointer; font-size:13px;">✕ 返回工作台</button>
+            </div>
+            <div style="padding:22px 24px;">
+              <div style="background:rgba(15,23,42,0.9); border:1px solid rgba(56,189,248,0.25); border-radius:10px; padding:12px 16px; margin-bottom:18px; font-size:13px; line-height:1.65; color:#94a3b8;">
+                <strong style="color:#38bdf8;">执行逻辑：</strong>
+                ① 已知有效邮箱直接按 <span style="color:#34d399; font-weight:600;">safe（10.0分）</span> 写入缓存（免验证）；
+                ② 反推命名格式；
+                ③ 规则库已有该命名格式则 <span style="color:#fbbf24; font-weight:600;">样本数 +1</span>（否则新建并优先），同时同域名同格式缓存自动 <span style="color:#34d399; font-weight:600;">+0.5分</span>（上限 9.0 分）。
+              </div>
+              <div style="background:#0f172a; border:1px solid rgba(251,191,36,0.35); border-radius:10px; padding:14px 16px; margin-bottom:18px; display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+                <div style="min-width:175px;">
+                  <div style="font-size:13px; font-weight:600; color:#fbbf24;">🔑 数据库管理员密码 *</div>
+                  <div style="font-size:11px; color:#64748b;">需通过 PostgreSQL 管理员鉴权</div>
+                </div>
+                <div style="flex:1; min-width:220px; display:flex; gap:8px;">
+                  <input id="adminDbPasswordInput" type="password" placeholder="请输入数据库管理员密码..." style="flex:1; background:#020617; border:1px solid rgba(148,163,184,0.35); border-radius:8px; padding:9px 12px; color:#f8fafc; font-size:13px;" />
+                  <button id="adminTogglePwdBtn" type="button" style="background:#1e293b; color:#94a3b8; border:1px solid rgba(148,163,184,0.25); border-radius:8px; padding:0 12px; cursor:pointer; font-size:12px;">显示</button>
+                </div>
+                <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:#94a3b8; cursor:pointer;">
+                  <input id="adminRememberPwd" type="checkbox" checked /> 本次会话记住密码
+                </label>
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:16px; margin-bottom:18px;">
+                <div style="background:#0f172a; border:1px solid rgba(148,163,184,0.18); border-radius:12px; padding:16px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                    <span style="font-size:13px; font-weight:600; color:#f1f5f9;">方式一：直接粘贴已知有效邮箱</span>
+                    <span style="font-size:11px; color:#64748b;">每行一条，支持 姓名,邮箱</span>
+                  </div>
+                  <textarea id="adminRawEmailsInput" rows="7" placeholder="示例：&#10;jane.doe@example.com&#10;Jane Doe, jane.doe@example.com" style="width:100%; box-sizing:border-box; background:#020617; border:1px solid rgba(148,163,184,0.25); border-radius:8px; padding:10px 12px; color:#e2e8f0; font-size:13px; line-height:1.55;"></textarea>
+                </div>
+                <div style="background:#0f172a; border:1px solid rgba(148,163,184,0.18); border-radius:12px; padding:16px; display:flex; flex-direction:column; justify-content:space-between;">
+                  <div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                      <span style="font-size:13px; font-weight:600; color:#f1f5f9;">方式二：上传有效邮箱表格 (.csv / .xlsx)</span>
+                      <a id="adminDownloadTplLink" href="javascript:void(0)" style="font-size:12px; color:#38bdf8; text-decoration:none;">⬇ 下载样本模板</a>
+                    </div>
+                    <label for="adminSampleFileInput" style="display:flex; flex-direction:column; align-items:center; justify-content:center; height:148px; border:1.5px dashed rgba(52,211,153,0.45); border-radius:10px; background:rgba(2,6,23,0.7); cursor:pointer; text-align:center; padding:12px;">
+                      <div style="font-size:24px; margin-bottom:6px;">📄</div>
+                      <div id="adminSelectedFileName" style="font-size:13px; color:#e2e8f0; font-weight:500;">点击选择 .csv 或 .xlsx 表格文件</div>
+                      <div style="font-size:11px; color:#64748b; margin-top:4px;">包含 email（或 邮箱）列，可选 full_name（姓名）列</div>
+                      <input id="adminSampleFileInput" type="file" accept=".csv,.xlsx,.xls" style="display:none;" />
+                    </label>
+                  </div>
+                  <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+                    <button id="adminClearBtn" type="button" style="background:transparent; color:#94a3b8; border:1px solid rgba(148,163,184,0.25); border-radius:6px; padding:4px 10px; font-size:11px; cursor:pointer;">清空输入</button>
+                  </div>
+                </div>
+              </div>
+              <button id="adminSubmitSafeBtn" type="button" style="width:100%; padding:13px; border:none; border-radius:10px; background:linear-gradient(90deg, #10b981, #06b6d4); color:#020617; font-size:14px; font-weight:700; cursor:pointer;">
+                ⚡ 验证管理员密码并入库（按 safe 10分写入 + 反推命名格式 + 同格式缓存自动加分）
+              </button>
+              <div id="adminImportResultBox" style="display:none; margin-top:20px; background:#0f172a; border:1px solid rgba(52,211,153,0.35); border-radius:12px; padding:16px;">
+                <div id="adminImportSummary" style="font-size:14px; font-weight:600; color:#34d399; margin-bottom:12px;"></div>
+                <div style="max-height:260px; overflow-y:auto; border:1px solid rgba(148,163,184,0.15); border-radius:8px;">
+                  <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+                    <thead>
+                      <tr style="background:#1e293b; color:#94a3b8;">
+                        <th style="padding:8px 10px;">入库有效邮箱 (10.0分)</th>
+                        <th style="padding:8px 10px;">关联姓名</th>
+                        <th style="padding:8px 10px;">企业域名</th>
+                        <th style="padding:8px 10px;">反推命名格式</th>
+                        <th style="padding:8px 10px;">规则库变化</th>
+                        <th style="padding:8px 10px;">联动提分邮箱数</th>
+                      </tr>
+                    </thead>
+                    <tbody id="adminImportResultBody" style="color:#e2e8f0;"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      document.body.appendChild(wrap.firstElementChild);
+      modal = document.getElementById("adminSafeModal");
+    }
+    if (modal.parentElement !== document.body) {
+      document.body.appendChild(modal);
+    }
+    return modal;
+  }
+
+  window.openAdminSafeModal = function() {
+    const modal = ensureAdminModal();
+    modal.style.setProperty("display", "block", "important");
+    modal.style.setProperty("z-index", "2147483647", "important");
+    const savedPwd = sessionStorage.getItem("lp_admin_db_pwd");
+    const pwdInput = document.getElementById("adminDbPasswordInput");
+    if (savedPwd && pwdInput) pwdInput.value = savedPwd;
+  };
+
+  window.closeAdminSafeModal = function() {
+    const modal = document.getElementById("adminSafeModal");
+    if (modal) modal.style.setProperty("display", "none", "important");
+  };
+
+  // 捕获阶段强行接管对“样本库管理”按钮的点击
+  document.addEventListener("click", function(ev) {
+    const target = ev.target && ev.target.closest ? ev.target.closest("#btnOpenAdminSafeModal, button, a") : null;
+    if (!target) return;
+    const isAdminBtn = target.id === "btnOpenAdminSafeModal" || (target.textContent && target.textContent.includes("样本库管理"));
+    if (isAdminBtn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      window.openAdminSafeModal();
+    }
+  }, true);
+
+  document.addEventListener("click", function(ev) {
+    if (!ev.target) return;
+    if (ev.target.id === "adminSafeCloseBtn" || (ev.target.closest && ev.target.closest("#adminSafeCloseBtn"))) {
+      window.closeAdminSafeModal();
+    } else if (ev.target.id === "adminTogglePwdBtn") {
+      const inp = document.getElementById("adminDbPasswordInput");
+      if (inp) inp.type = inp.type === "password" ? "text" : "password";
+    } else if (ev.target.id === "adminDownloadTplLink" && typeof window.downloadAdminSampleTemplate === "function") {
+      window.downloadAdminSampleTemplate();
+    } else if (ev.target.id === "adminClearBtn" && typeof window.clearAdminSampleInputs === "function") {
+      window.clearAdminSampleInputs();
+    } else if (ev.target.id === "adminSubmitSafeBtn" && typeof window.submitAdminSafeSamples === "function") {
+      window.submitAdminSafeSamples();
+    }
+  }, true);
+
+  document.addEventListener("change", function(ev) {
+    if (ev.target && ev.target.id === "adminSampleFileInput" && typeof window.onAdminSampleFileChange === "function") {
+      window.onAdminSampleFileChange(ev.target);
+    }
+  }, true);
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<script src="/static/mode1_verify.js"></script>
+<script src="/static/mode2_generate.js"></script>
+<script src="/static/mode3_samples.js"></script>
+<script src="/static/mode4_patterns.js?v=1795685810"></script>
+<script src="/static/manual_guide.js?v=1795684534"></script>
+
+
+
+</body>
+</html>
